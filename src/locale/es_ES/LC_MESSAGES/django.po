@@ -2,8 +2,8 @@ msgid ""
 msgstr ""
 "Project-Id-Version: paperless-ngx\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-07-15 20:44+0000\n"
-"PO-Revision-Date: 2026-07-15 20:45\n"
+"POT-Creation-Date: 2026-07-19 20:55+0000\n"
+"PO-Revision-Date: 2026-07-19 20:57\n"
 "Last-Translator: \n"
 "Language-Team: Spanish\n"
 "Language: es_ES\n"
@@ -53,7 +53,7 @@ msgstr "{data_type} no admite la consulta expr {expr!r}."
 msgid "Maximum nesting depth exceeded."
 msgstr "Profundidad máxima de nidificación superada."
 
-#: documents/filters.py:1052
+#: documents/filters.py:1059
 msgid "Custom field not found"
 msgstr "Campo personalizado no encontrado"
 
@@ -1660,11 +1660,11 @@ msgstr "Permisos insuficientes para compartir el documento %(id)s."
 msgid "Bundle is already being processed."
 msgstr "El paquete ya está siendo procesado."
 
-#: documents/views.py:4554
+#: documents/views.py:4555
 msgid "The share link bundle is still being prepared. Please try again later."
 msgstr "El paquete de enlace compartido aún está siendo preparado. Por favor, inténtalo de nuevo más tarde."
 
-#: documents/views.py:4564
+#: documents/views.py:4565
 msgid "The share link bundle is unavailable."
 msgstr "El paquete de enlace compartido no está disponible."
 

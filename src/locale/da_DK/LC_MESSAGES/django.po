@@ -2,8 +2,8 @@ msgid ""
 msgstr ""
 "Project-Id-Version: paperless-ngx\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-07-15 20:44+0000\n"
-"PO-Revision-Date: 2026-07-15 20:45\n"
+"POT-Creation-Date: 2026-07-19 20:55+0000\n"
+"PO-Revision-Date: 2026-07-19 20:57\n"
 "Last-Translator: \n"
 "Language-Team: Danish\n"
 "Language: da_DK\n"
@@ -53,7 +53,7 @@ msgstr "{data_type} understøtter ikke forespørgsel expr {expr!r}."
 msgid "Maximum nesting depth exceeded."
 msgstr "Maksimal indlejringsdybde overskredet."
 
-#: documents/filters.py:1052
+#: documents/filters.py:1059
 msgid "Custom field not found"
 msgstr "Tilpasset felt ikke fundet"
 
@@ -1660,11 +1660,11 @@ msgstr ""
 msgid "Bundle is already being processed."
 msgstr ""
 
-#: documents/views.py:4554
+#: documents/views.py:4555
 msgid "The share link bundle is still being prepared. Please try again later."
 msgstr ""
 
-#: documents/views.py:4564
+#: documents/views.py:4565
 msgid "The share link bundle is unavailable."
 msgstr ""
 

@@ -2,8 +2,8 @@ msgid ""
 msgstr ""
 "Project-Id-Version: paperless-ngx\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-07-15 20:44+0000\n"
-"PO-Revision-Date: 2026-07-15 20:45\n"
+"POT-Creation-Date: 2026-07-19 20:55+0000\n"
+"PO-Revision-Date: 2026-07-19 20:57\n"
 "Last-Translator: \n"
 "Language-Team: Indonesian\n"
 "Language: id_ID\n"
@@ -53,7 +53,7 @@ msgstr "{data_type} tidak mendukung ekspresi pencarian expr {expr!r}."
 msgid "Maximum nesting depth exceeded."
 msgstr "Kedalaman susunan maksimal terlampaui."
 
-#: documents/filters.py:1052
+#: documents/filters.py:1059
 msgid "Custom field not found"
 msgstr "Bidang khusus tidak ditemukan"
 
@@ -1660,11 +1660,11 @@ msgstr "Izin tidak mencukupi untuk berbagi dokumen %(id)s"
 msgid "Bundle is already being processed."
 msgstr "Paket sedang diproses."
 
-#: documents/views.py:4554
+#: documents/views.py:4555
 msgid "The share link bundle is still being prepared. Please try again later."
 msgstr "Bundel tautan berbagi masih dalam proses persiapan. Silakan coba lagi nanti."
 
-#: documents/views.py:4564
+#: documents/views.py:4565
 msgid "The share link bundle is unavailable."
 msgstr "Bundel tautan berbagi tidak tersedia."
 

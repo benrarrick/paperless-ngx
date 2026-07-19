@@ -2,8 +2,8 @@ msgid ""
 msgstr ""
 "Project-Id-Version: paperless-ngx\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-07-15 20:44+0000\n"
-"PO-Revision-Date: 2026-07-15 20:45\n"
+"POT-Creation-Date: 2026-07-19 20:55+0000\n"
+"PO-Revision-Date: 2026-07-19 20:57\n"
 "Last-Translator: \n"
 "Language-Team: Hebrew\n"
 "Language: he_IL\n"
@@ -53,7 +53,7 @@ msgstr "{data_type} לא תומך בביטוי שאילתה {expr!r}."
 msgid "Maximum nesting depth exceeded."
 msgstr "חריגה מעומק הקינון המרבי."
 
-#: documents/filters.py:1052
+#: documents/filters.py:1059
 msgid "Custom field not found"
 msgstr "שדה מותאם אישית לא נמצא"
 
@@ -1661,11 +1661,11 @@ msgstr "הרשאות לא מספיקות לשיתוף מסמך %(id)s."
 msgid "Bundle is already being processed."
 msgstr "החבילה (Bundle) כבר נמצאת בתהליך עיבוד."
 
-#: documents/views.py:4554
+#: documents/views.py:4555
 msgid "The share link bundle is still being prepared. Please try again later."
 msgstr "חבילת קישור השיתוף עדיין בהכנה. נא לנסות שוב מאוחר יותר."
 
-#: documents/views.py:4564
+#: documents/views.py:4565
 msgid "The share link bundle is unavailable."
 msgstr "חבילת קישור השיתוף אינה זמינה."
 
