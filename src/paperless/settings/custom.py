@@ -144,10 +144,21 @@ def parse_beat_schedule() -> dict:
             },
         },
         {
+            "name": "Generate AI document snapshots",
+            "env_key": "PAPERLESS_AI_BATCH_TASK_CRON",
+            # Default daily at 00:05
+            "env_default": "5 0 * * *",
+            "task": "paperless_ai_batch.tasks.run_nightly_ai_batch",
+            "options": {
+                # 1 hour before default schedule sends again
+                "expires": 23.0 * 60.0 * 60.0,
+            },
+        },
+        {
             "name": "Rebuild LLM index",
             "env_key": "PAPERLESS_LLM_INDEX_TASK_CRON",
-            # Default daily at 02:10
-            "env_default": "10 2 * * *",
+            # Default daily at 05:30, after the AI snapshot batch's cutoff
+            "env_default": "30 5 * * *",
             "task": "documents.tasks.llmindex_index",
             "options": {
                 # 1 hour before default schedule sends again

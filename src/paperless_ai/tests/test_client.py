@@ -105,6 +105,8 @@ def test_run_llm_query_ollama_uses_structured_json(mock_ai_config, mock_ollama_l
     mock_llm_instance.chat.return_value.message.content = json.dumps(
         {
             "title": "Test Title",
+            "short_summary": "A short summary.",
+            "detailed_summary": "A detailed summary.",
             "tags": ["test", "document"],
             "correspondents": ["John Doe"],
             "document_types": ["report"],
@@ -137,6 +139,8 @@ def test_run_llm_query_openai_uses_tools(mock_ai_config, mock_openai_llm):
         tool_name="DocumentClassifierSchema",
         tool_kwargs={
             "title": "Test Title",
+            "short_summary": "A short summary.",
+            "detailed_summary": "A detailed summary.",
             "tags": ["test", "document"],
             "correspondents": ["John Doe"],
             "document_types": ["report"],

@@ -18,25 +18,53 @@
       </button>
 
       <div ngbDropdownMenu aria-labelledby="suggestionsDropdown" class="shadow suggestions-dropdown">
+        @if (aiEnabled() && hasStoredAnalysis) {
+          <div class="p-2 border-bottom">
+            <div class="d-flex justify-content-between align-items-center mb-1">
+              <small class="text-uppercase text-muted fw-semibold" i18n>AI Analysis</small>
+              @if (isStale) {
+                <span class="badge bg-warning text-dark" i18n>Outdated</span>
+              }
+            </div>
+            @if (analysisStatusLabel) {
+              <div class="small text-muted mb-1">
+                <span>{{ analysisStatusLabel }}</span>
+                @if (suggestions().generated_at) {
+                  <span>&nbsp;&middot;&nbsp;{{ suggestions().generated_at | date: 'short' }}</span>
+                }
+              </div>
+            }
+            @if (suggestions().short_summary) {
+              <p class="small fw-semibold mb-1">{{ suggestions().short_summary }}</p>
+            }
+            @if (suggestions().detailed_summary) {
+              <p class="small text-body-secondary mb-1 suggestions-summary-body">{{ suggestions().detailed_summary }}</p>
+            }
+            @if (suggestions().message) {
+              <p class="small fst-italic text-muted mb-1">{{ suggestions().message }}</p>
+            }
+            <button type="button" class="btn btn-sm btn-link p-0" (click)="clickGenerateFresh()" [disabled]="disabled() || loading()" i18n>Generate fresh analysis</button>
+          </div>
+        }
         <div class="list-group list-group-flush small pb-0">
-          @if (!suggestions()?.suggested_tags && !suggestions()?.suggested_document_types && !suggestions()?.suggested_correspondents) {
+          @if (showSuggestionMetadata && !suggestions()?.suggested_tags && !suggestions()?.suggested_document_types && !suggestions()?.suggested_correspondents) {
             <div class="list-group-item text-muted fst-italic">
               <small class="text-muted small fst-italic" i18n>No novel suggestions</small>
             </div>
           }
-          @if (suggestions()?.suggested_tags.length > 0) {
+          @if (showSuggestionMetadata && suggestions()?.suggested_tags.length > 0) {
             <small class="list-group-item text-uppercase text-muted small"><i-bs class="me-2" name="tags"></i-bs><ng-container i18n>Tags</ng-container></small>
             @for (tag of suggestions().suggested_tags; track tag) {
               <button type="button" class="list-group-item list-group-item-action bg-light" (click)="addTag.emit(tag)">{{ tag }}</button>
             }
           }
-          @if (suggestions()?.suggested_document_types.length > 0) {
+          @if (showSuggestionMetadata && suggestions()?.suggested_document_types.length > 0) {
             <div class="list-group-item text-uppercase text-muted small"><i-bs class="me-2" name="hash"></i-bs><ng-container i18n>Document Types</ng-container></div>
             @for (type of suggestions().suggested_document_types; track type) {
               <button type="button" class="list-group-item list-group-item-action bg-light" (click)="addDocumentType.emit(type)">{{ type }}</button>
             }
           }
-          @if (suggestions()?.suggested_correspondents.length > 0) {
+          @if (showSuggestionMetadata && suggestions()?.suggested_correspondents.length > 0) {
             <div class="list-group-item text-uppercase text-muted small"><i-bs class="me-2" name="person"></i-bs><ng-container i18n>Correspondents</ng-container></div>
             @for (correspondent of suggestions().suggested_correspondents; track correspondent) {
               <button type="button" class="list-group-item list-group-item-action bg-light" (click)="addCorrespondent.emit(correspondent)">{{ correspondent }}</button>

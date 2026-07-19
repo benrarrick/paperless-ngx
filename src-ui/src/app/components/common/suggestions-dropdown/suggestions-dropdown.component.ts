@@ -1,3 +1,4 @@
+import { DatePipe } from '@angular/common'
 import {
   Component,
   EventEmitter,
@@ -12,7 +13,7 @@ import { pngxPopperOptions } from 'src/app/utils/popper-options'
 
 @Component({
   selector: 'pngx-suggestions-dropdown',
-  imports: [NgbDropdownModule, NgxBootstrapIconsModule],
+  imports: [NgbDropdownModule, NgxBootstrapIconsModule, DatePipe],
   templateUrl: './suggestions-dropdown.component.html',
   styleUrl: './suggestions-dropdown.component.scss',
 })
@@ -28,6 +29,9 @@ export class SuggestionsDropdownComponent {
   @Output()
   getSuggestions: EventEmitter<SuggestionsDropdownComponent> =
     new EventEmitter()
+
+  @Output()
+  refreshSuggestions: EventEmitter<void> = new EventEmitter()
 
   @Output()
   addTag: EventEmitter<string> = new EventEmitter()
@@ -52,6 +56,45 @@ export class SuggestionsDropdownComponent {
     } else {
       this.dropdown?.toggle()
     }
+  }
+
+  public clickGenerateFresh(): void {
+    if (this.disabled() || this.loading()) {
+      return
+    }
+    this.refreshSuggestions.emit()
+  }
+
+  get hasStoredAnalysis(): boolean {
+    return !!this.suggestions()?.analysis_status
+  }
+
+  get isStale(): boolean {
+    return this.suggestions()?.analysis_status === 'stale'
+  }
+
+  get analysisStatusLabel(): string {
+    switch (this.suggestions()?.analysis_status) {
+      case 'pending':
+        return $localize`Queued for tonight's AI analysis`
+      case 'processing':
+        return $localize`AI analysis is currently running`
+      case 'ready':
+        return $localize`Generated overnight`
+      case 'stale':
+        return $localize`Outdated — will be refreshed tonight`
+      case 'failed':
+        return $localize`Last attempt failed — will retry tonight`
+      default:
+        return ''
+    }
+  }
+
+  get showSuggestionMetadata(): boolean {
+    return (
+      !this.aiEnabled() ||
+      ['ready', 'stale'].includes(this.suggestions()?.analysis_status)
+    )
   }
 
   get totalSuggestions(): number {

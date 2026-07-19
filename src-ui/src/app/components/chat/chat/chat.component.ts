@@ -11,11 +11,13 @@ import { NavigationEnd, Router, RouterModule } from '@angular/router'
 import { NgbDropdownModule } from '@ng-bootstrap/ng-bootstrap'
 import { NgxBootstrapIconsModule } from 'ngx-bootstrap-icons'
 import { filter, map } from 'rxjs'
+import { AIAnalysisStatus } from 'src/app/data/document-suggestions'
 import {
   ChatMessage,
   ChatService,
   parseChatResponse,
 } from 'src/app/services/chat.service'
+import { DocumentService } from 'src/app/services/rest/document.service'
 
 @Component({
   selector: 'pngx-chat',
@@ -36,6 +38,7 @@ export class ChatComponent implements OnInit {
   readonly documentId = signal<number>(undefined)
 
   private chatService: ChatService = inject(ChatService)
+  private documentService: DocumentService = inject(DocumentService)
   private router: Router = inject(Router)
 
   @ViewChild('scrollAnchor') scrollAnchor!: ElementRef<HTMLDivElement>
@@ -117,6 +120,52 @@ export class ChatComponent implements OnInit {
     })
 
     this.input.set('')
+  }
+
+  showSavedSummary(): void {
+    if (!this.documentId() || this.loading()) return
+
+    this.loading.set(true)
+    this.documentService.getAiSummary(this.documentId()).subscribe({
+      next: (result) => {
+        this.loading.set(false)
+        const content =
+          (result.analysis_status === 'ready' ||
+            result.analysis_status === 'stale') &&
+          result.detailed_summary
+            ? result.detailed_summary
+            : this.savedSummaryUnavailableMessage(result.analysis_status)
+        this.messages.update((messages) => [
+          ...messages,
+          { role: 'assistant', content },
+        ])
+        this.scrollToBottom()
+      },
+      error: () => {
+        this.loading.set(false)
+        this.messages.update((messages) => [
+          ...messages,
+          {
+            role: 'assistant',
+            content: $localize`Unable to retrieve the saved summary.`,
+          },
+        ])
+        this.scrollToBottom()
+      },
+    })
+  }
+
+  private savedSummaryUnavailableMessage(status: AIAnalysisStatus): string {
+    switch (status) {
+      case 'pending':
+        return $localize`No saved summary yet — this document is queued for tonight's AI analysis.`
+      case 'processing':
+        return $localize`AI analysis is currently running for this document.`
+      case 'failed':
+        return $localize`The last AI analysis attempt failed; it will be retried tonight.`
+      default:
+        return $localize`No saved summary is available for this document.`
+    }
   }
 
   private resetTypewriter(message: ChatMessage, content: string): void {

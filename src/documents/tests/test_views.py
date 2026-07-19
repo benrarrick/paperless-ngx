@@ -2,7 +2,6 @@ import json
 import tempfile
 from datetime import timedelta
 from pathlib import Path
-from unittest.mock import MagicMock
 from unittest.mock import patch
 
 from django.conf import settings
@@ -25,12 +24,31 @@ from documents.models import DocumentType
 from documents.models import ShareLink
 from documents.models import StoragePath
 from documents.models import Tag
-from documents.models import UiSettings
 from documents.signals.handlers import update_llm_suggestions_cache
 from documents.tests.utils import DirectoriesMixin
 from documents.tests.utils import read_streaming_response
+from paperless.config import AIConfig
 from paperless.models import ApplicationConfiguration
-from paperless_ai.exceptions import LLMTimeoutError
+from paperless_ai_batch.config import AIBatchConfig
+from paperless_ai_batch.fingerprints import calculate_analysis_fingerprint
+from paperless_ai_batch.fingerprints import calculate_source_fingerprint
+from paperless_ai_batch.models import DocumentAISnapshot
+
+
+def _current_fingerprints(document: Document) -> tuple[str, str]:
+    """Matches the (source, analysis) fingerprint a real snapshot would carry
+    for the currently active AI/AI-batch settings, so tests that pre-create a
+    READY DocumentAISnapshot are not immediately flipped to STALE."""
+    config = AIBatchConfig.from_settings()
+    ai_config = AIConfig()
+    source_fingerprint = calculate_source_fingerprint(document)
+    analysis_fingerprint = calculate_analysis_fingerprint(
+        document,
+        config,
+        backend=ai_config.llm_backend or "",
+        model=ai_config.llm_model or "",
+    )
+    return source_fingerprint, analysis_fingerprint
 
 
 class TestViews(DirectoriesMixin, TestCase):
@@ -345,42 +363,85 @@ class TestAISuggestions(DirectoriesMixin, TestCase):
         self.path1 = StoragePath.objects.create(name="path1")
         super().setUp()
 
-    @patch("documents.views.get_llm_suggestion_cache")
-    @patch("documents.views.refresh_suggestions_cache")
+    @patch("paperless_ai_batch.suggestions.analyze_document_snapshot")
     @override_settings(
         AI_ENABLED=True,
         LLM_BACKEND="mock_backend",
     )
-    def test_ai_suggestions_with_cached_llm(
+    def test_ai_suggestions_pending_when_no_snapshot(
         self,
-        mock_refresh_cache,
-        mock_get_cache,
+        mock_analyze_snapshot,
     ) -> None:
-        mock_get_cache.return_value = MagicMock(suggestions={"tags": ["tag1", "tag2"]})
+        self.client.force_login(user=self.user)
+        response = self.client.get(
+            f"/api/documents/{self.document.pk}/ai_suggestions/",
+        )
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        data = response.json()
+        self.assertEqual(data["analysis_status"], "pending")
+        self.assertEqual(data["tags"], [])
+        mock_analyze_snapshot.assert_not_called()
+
+    @patch("paperless_ai_batch.suggestions.analyze_document_snapshot")
+    @override_settings(
+        AI_ENABLED=True,
+        LLM_BACKEND="mock_backend",
+    )
+    def test_ai_suggestions_serves_ready_snapshot_without_ai_call(
+        self,
+        mock_analyze_snapshot,
+    ) -> None:
+        source_fingerprint, analysis_fingerprint = _current_fingerprints(
+            self.document,
+        )
+        DocumentAISnapshot.objects.create(
+            document=self.document,
+            status=DocumentAISnapshot.Status.READY,
+            backend="mock_backend",
+            payload={
+                "title": "AI Title",
+                "short_summary": "Short",
+                "detailed_summary": "Detailed",
+                "tags": ["tag1", "tag2"],
+                "correspondents": ["correspondent1"],
+                "document_types": ["type1"],
+                "storage_paths": ["path1"],
+                "dates": ["2023-01-01"],
+            },
+            source_fingerprint=source_fingerprint,
+            analysis_fingerprint=analysis_fingerprint,
+            completed_at=timezone.now(),
+        )
 
         self.client.force_login(user=self.user)
         response = self.client.get(
             f"/api/documents/{self.document.pk}/ai_suggestions/",
         )
         self.assertEqual(response.status_code, status.HTTP_200_OK)
-        self.assertEqual(response.json(), {"tags": ["tag1", "tag2"]})
-        mock_get_cache.assert_called_once_with(
-            self.document.pk,
-            backend="mock_backend",
-        )
-        mock_refresh_cache.assert_called_once_with(self.document.pk)
+        data = response.json()
+        self.assertEqual(data["analysis_status"], "ready")
+        self.assertEqual(data["title"], "AI Title")
+        self.assertEqual(data["tags"], [self.tag1.pk])
+        self.assertEqual(data["suggested_tags"], ["tag2"])
+        self.assertEqual(data["correspondents"], [self.correspondent1.pk])
+        self.assertEqual(data["document_types"], [self.document_type1.pk])
+        self.assertEqual(data["storage_paths"], [self.path1.pk])
+        self.assertEqual(data["dates"], ["2023-01-01"])
+        mock_analyze_snapshot.assert_not_called()
 
-    @patch("documents.views.get_ai_document_classification")
+    @patch("paperless_ai.ai_classifier.AIClient")
     @override_settings(
         AI_ENABLED=True,
         LLM_BACKEND="mock_backend",
     )
-    def test_ai_suggestions_with_ai_enabled(
+    def test_ai_suggestions_refresh_generates_new_snapshot(
         self,
-        mock_get_ai_classification,
+        mock_client_cls,
     ) -> None:
-        mock_get_ai_classification.return_value = {
+        mock_client_cls.return_value.run_llm_query.return_value = {
             "title": "AI Title",
+            "short_summary": "Short",
+            "detailed_summary": "Detailed",
             "tags": ["tag1", "tag2"],
             "correspondents": ["correspondent1"],
             "document_types": ["type1"],
@@ -390,162 +451,17 @@ class TestAISuggestions(DirectoriesMixin, TestCase):
 
         self.client.force_login(user=self.user)
         response = self.client.get(
-            f"/api/documents/{self.document.pk}/ai_suggestions/",
+            f"/api/documents/{self.document.pk}/ai_suggestions/?refresh=true",
         )
         self.assertEqual(response.status_code, status.HTTP_200_OK)
-        self.assertEqual(
-            response.json(),
-            {
-                "title": "AI Title",
-                "tags": [self.tag1.pk],
-                "suggested_tags": ["tag2"],
-                "correspondents": [self.correspondent1.pk],
-                "suggested_correspondents": [],
-                "document_types": [self.document_type1.pk],
-                "suggested_document_types": [],
-                "storage_paths": [self.path1.pk],
-                "suggested_storage_paths": [],
-                "dates": ["2023-01-01"],
-            },
-        )
-        mock_get_ai_classification.assert_called_once_with(
-            self.document,
-            self.user,
-            None,
-        )
-
-    @patch("documents.views.get_ai_document_classification")
-    @override_settings(
-        AI_ENABLED=True,
-        LLM_BACKEND="mock_backend",
-    )
-    def test_ai_suggestions_uses_user_display_language(
-        self,
-        mock_get_ai_classification,
-    ) -> None:
-        UiSettings.objects.create(user=self.user, settings={"language": "de-de"})
-        mock_get_ai_classification.return_value = {
-            "title": "KI Title",
-            "tags": [],
-            "correspondents": [],
-            "document_types": [],
-            "storage_paths": [],
-            "dates": [],
-        }
-
-        self.client.force_login(user=self.user)
-        response = self.client.get(
-            f"/api/documents/{self.document.pk}/ai_suggestions/",
-        )
-
-        self.assertEqual(response.status_code, status.HTTP_200_OK)
-        mock_get_ai_classification.assert_called_once_with(
-            self.document,
-            self.user,
-            "de-de",
-        )
-        self.assertEqual(
-            get_llm_suggestion_cache(
-                self.document.pk,
-                backend="mock_backend:de-de",
-            ).suggestions["title"],
-            "KI Title",
-        )
-
-    @patch("documents.views.get_ai_document_classification")
-    @override_settings(
-        AI_ENABLED=True,
-        LLM_BACKEND="mock_backend",
-        LLM_OUTPUT_LANGUAGE="fr-fr",
-    )
-    def test_ai_suggestions_configured_language_takes_precedence(
-        self,
-        mock_get_ai_classification,
-    ) -> None:
-        UiSettings.objects.create(user=self.user, settings={"language": "de-de"})
-        mock_get_ai_classification.return_value = {
-            "title": "Titre IA",
-            "tags": [],
-            "correspondents": [],
-            "document_types": [],
-            "storage_paths": [],
-            "dates": [],
-        }
-
-        self.client.force_login(user=self.user)
-        response = self.client.get(
-            f"/api/documents/{self.document.pk}/ai_suggestions/",
-        )
-
-        self.assertEqual(response.status_code, status.HTTP_200_OK)
-        mock_get_ai_classification.assert_called_once_with(
-            self.document,
-            self.user,
-            "fr-fr",
-        )
-        self.assertEqual(
-            get_llm_suggestion_cache(
-                self.document.pk,
-                backend="mock_backend:fr-fr",
-            ).suggestions["title"],
-            "Titre IA",
-        )
-
-    @patch("documents.views.get_ai_document_classification")
-    @override_settings(
-        AI_ENABLED=True,
-        LLM_BACKEND="openai-like",
-    )
-    def test_ai_suggestions_with_invalid_ai_configuration(
-        self,
-        mock_get_ai_classification,
-    ) -> None:
-        mock_get_ai_classification.side_effect = ValueError(
-            "Unknown model 'gpt-5.4-mini-2026-03-17'.",
-        )
-
-        self.client.force_login(user=self.user)
-        response = self.client.get(
-            f"/api/documents/{self.document.pk}/ai_suggestions/",
-        )
-
-        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
-        self.assertEqual(
-            response.json(),
-            {
-                "ai": ["Invalid AI configuration."],
-            },
-        )
-        self.assertIsNone(
-            get_llm_suggestion_cache(self.document.pk, backend="openai-like"),
-        )
-
-    @patch("documents.views.get_ai_document_classification")
-    @override_settings(
-        AI_ENABLED=True,
-        LLM_BACKEND="openai-like",
-    )
-    def test_ai_suggestions_with_llm_timeout(
-        self,
-        mock_get_ai_classification,
-    ) -> None:
-        mock_get_ai_classification.side_effect = LLMTimeoutError()
-
-        self.client.force_login(user=self.user)
-        response = self.client.get(
-            f"/api/documents/{self.document.pk}/ai_suggestions/",
-        )
-
-        self.assertEqual(response.status_code, status.HTTP_503_SERVICE_UNAVAILABLE)
-        self.assertEqual(
-            response.json(),
-            {
-                "ai": ["AI backend request timed out."],
-            },
-        )
-        self.assertIsNone(
-            get_llm_suggestion_cache(self.document.pk, backend="openai-like"),
-        )
+        data = response.json()
+        self.assertEqual(data["analysis_status"], "ready")
+        self.assertEqual(data["title"], "AI Title")
+        self.assertEqual(data["tags"], [self.tag1.pk])
+        self.assertEqual(data["suggested_tags"], ["tag2"])
+        self.assertEqual(data["short_summary"], "Short")
+        snapshot = DocumentAISnapshot.objects.get(document=self.document)
+        self.assertEqual(snapshot.status, DocumentAISnapshot.Status.READY)
 
     def test_invalidate_suggestions_cache(self) -> None:
         self.client.force_login(user=self.user)
@@ -580,6 +496,57 @@ class TestAISuggestions(DirectoriesMixin, TestCase):
                 backend="mock_backend",
             ),
         )
+
+
+class TestAISummary(DirectoriesMixin, TestCase):
+    def setUp(self) -> None:
+        self.user = User.objects.create_superuser(username="testuser")
+        self.document = Document.objects.create(
+            title="Test Document",
+            filename="test.pdf",
+            mime_type="application/pdf",
+        )
+        super().setUp()
+
+    @patch("paperless_ai.ai_classifier.AIClient")
+    def test_ai_summary_returns_saved_summary_without_ai_call(
+        self,
+        mock_client_cls,
+    ) -> None:
+        source_fingerprint, analysis_fingerprint = _current_fingerprints(
+            self.document,
+        )
+        DocumentAISnapshot.objects.create(
+            document=self.document,
+            status=DocumentAISnapshot.Status.READY,
+            payload={
+                "short_summary": "Short",
+                "detailed_summary": "Detailed summary text.",
+            },
+            source_fingerprint=source_fingerprint,
+            analysis_fingerprint=analysis_fingerprint,
+            completed_at=timezone.now(),
+        )
+
+        self.client.force_login(user=self.user)
+        response = self.client.get(f"/api/documents/{self.document.pk}/ai_summary/")
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        data = response.json()
+        self.assertEqual(data["analysis_status"], "ready")
+        self.assertEqual(data["detailed_summary"], "Detailed summary text.")
+        self.assertFalse(data["stale"])
+        mock_client_cls.assert_not_called()
+
+    def test_ai_summary_pending_document_returns_no_summary_text(self) -> None:
+        self.client.force_login(user=self.user)
+        response = self.client.get(f"/api/documents/{self.document.pk}/ai_summary/")
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        data = response.json()
+        self.assertEqual(data["analysis_status"], "pending")
+        self.assertEqual(data["short_summary"], "")
+        self.assertEqual(data["detailed_summary"], "")
 
 
 class TestAIChatStreamingView(DirectoriesMixin, TestCase):

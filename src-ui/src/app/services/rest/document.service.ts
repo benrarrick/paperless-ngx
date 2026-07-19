@@ -10,7 +10,10 @@ import {
   DocumentVersionInfo,
 } from 'src/app/data/document'
 import { DocumentMetadata } from 'src/app/data/document-metadata'
-import { DocumentSuggestions } from 'src/app/data/document-suggestions'
+import {
+  DocumentAiSummary,
+  DocumentSuggestions,
+} from 'src/app/data/document-suggestions'
 import { FilterRule } from 'src/app/data/filter-rule'
 import { Results, SelectionData } from 'src/app/data/results'
 import { SETTINGS_KEYS } from 'src/app/data/ui-settings'
@@ -404,9 +407,20 @@ export class DocumentService extends AbstractPaperlessService<Document> {
     )
   }
 
-  getAiSuggestions(id: number): Observable<DocumentSuggestions> {
+  getAiSuggestions(
+    id: number,
+    refresh: boolean = false
+  ): Observable<DocumentSuggestions> {
+    const params = refresh ? { refresh: true } : {}
     return this.http.get<DocumentSuggestions>(
-      this.getResourceUrl(id, 'ai_suggestions')
+      this.getResourceUrl(id, 'ai_suggestions'),
+      { params }
+    )
+  }
+
+  getAiSummary(id: number): Observable<DocumentAiSummary> {
+    return this.http.get<DocumentAiSummary>(
+      this.getResourceUrl(id, 'ai_summary')
     )
   }
 

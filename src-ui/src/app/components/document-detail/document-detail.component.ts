@@ -1003,10 +1003,10 @@ export class DocumentDetailComponent
     return this.documentForm.get('custom_fields') as FormArray
   }
 
-  getSuggestions() {
+  getSuggestions(refresh: boolean = false) {
     this.suggestionsLoading.set(true)
     const suggestionsObservable = this.aiEnabled
-      ? this.documentsService.getAiSuggestions(this.documentId())
+      ? this.documentsService.getAiSuggestions(this.documentId(), refresh)
       : this.documentsService.getSuggestions(this.documentId())
     suggestionsObservable
       .pipe(
@@ -1020,8 +1020,10 @@ export class DocumentDetailComponent
           this.suggestionsLoading.set(false)
         },
         error: (error) => {
-          this.suggestions.set(null)
           this.suggestionsLoading.set(false)
+          if (!refresh) {
+            this.suggestions.set(null)
+          }
           this.toastService.showError(
             $localize`Error retrieving suggestions.`,
             error

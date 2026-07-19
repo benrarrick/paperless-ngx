@@ -1443,6 +1443,59 @@ describe('DocumentDetailComponent', () => {
     expect(errorSpy).toHaveBeenCalled()
   })
 
+  it('should call getAiSuggestions with refresh=true when refreshing', () => {
+    const getSetting = settingsService.get.bind(settingsService)
+    jest
+      .spyOn(settingsService, 'get')
+      .mockImplementation((key) =>
+        key === SETTINGS_KEYS.AI_ENABLED ? true : getSetting(key)
+      )
+    const aiSuggestionsSpy = jest.spyOn(documentService, 'getAiSuggestions')
+    aiSuggestionsSpy.mockReturnValue(
+      of({
+        tags: [42, 43],
+        suggested_tags: [],
+        suggested_document_types: [],
+        suggested_correspondents: [],
+      })
+    )
+    initNormally()
+    component.getSuggestions(true)
+    expect(aiSuggestionsSpy).toHaveBeenLastCalledWith(
+      component.documentId(),
+      true
+    )
+  })
+
+  it('should preserve existing AI suggestions when a refresh request fails', () => {
+    const getSetting = settingsService.get.bind(settingsService)
+    jest
+      .spyOn(settingsService, 'get')
+      .mockImplementation((key) =>
+        key === SETTINGS_KEYS.AI_ENABLED ? true : getSetting(key)
+      )
+    const aiSuggestionsSpy = jest.spyOn(documentService, 'getAiSuggestions')
+    const errorSpy = jest.spyOn(toastService, 'showError')
+    const readySuggestions = {
+      analysis_status: 'ready',
+      tags: [42, 43],
+      suggested_tags: [],
+      suggested_document_types: [],
+      suggested_correspondents: [],
+    }
+    aiSuggestionsSpy.mockReturnValue(of(readySuggestions))
+    initNormally()
+    expect(component.suggestions()).toEqual(readySuggestions)
+
+    aiSuggestionsSpy.mockReturnValueOnce(
+      throwError(() => new Error('refresh failed'))
+    )
+    component.getSuggestions(true)
+
+    expect(errorSpy).toHaveBeenCalled()
+    expect(component.suggestions()).toEqual(readySuggestions)
+  })
+
   it('should show incoming update modal when open local draft is older than backend on init', () => {
     let openModal: NgbModalRef
     modalService.activeInstances.subscribe((modals) => (openModal = modals[0]))

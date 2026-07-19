@@ -199,6 +199,28 @@ describe(`DocumentService`, () => {
       `${environment.apiBaseUrl}${endpoint}/${documents[0].id}/ai_suggestions/`
     )
     expect(req.request.method).toEqual('GET')
+    expect(req.request.params.has('refresh')).toBe(false)
+  })
+
+  it('should send refresh=true query param when refreshing AI suggestions', () => {
+    subscription = service
+      .getAiSuggestions(documents[0].id, true)
+      .subscribe()
+    const req = httpTestingController.expectOne(
+      (r) =>
+        r.url ===
+        `${environment.apiBaseUrl}${endpoint}/${documents[0].id}/ai_suggestions/`
+    )
+    expect(req.request.method).toEqual('GET')
+    expect(req.request.params.getAll('refresh')).toEqual(['true'])
+  })
+
+  it('should call appropriate api endpoint for getting AI summary', () => {
+    subscription = service.getAiSummary(documents[0].id).subscribe()
+    const req = httpTestingController.expectOne(
+      `${environment.apiBaseUrl}${endpoint}/${documents[0].id}/ai_summary/`
+    )
+    expect(req.request.method).toEqual('GET')
   })
 
   it('should call appropriate api endpoint for bulk download', () => {

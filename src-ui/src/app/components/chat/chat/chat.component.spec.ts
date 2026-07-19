@@ -5,11 +5,12 @@ import { ComponentFixture, TestBed } from '@angular/core/testing'
 import { NavigationEnd, Router } from '@angular/router'
 import { RouterTestingModule } from '@angular/router/testing'
 import { allIcons, NgxBootstrapIconsModule } from 'ngx-bootstrap-icons'
-import { Subject } from 'rxjs'
+import { of, Subject } from 'rxjs'
 import {
   CHAT_METADATA_DELIMITER,
   ChatService,
 } from 'src/app/services/chat.service'
+import { DocumentService } from 'src/app/services/rest/document.service'
 import { ChatComponent } from './chat.component'
 
 describe('ChatComponent', () => {
@@ -206,5 +207,81 @@ describe('ChatComponent', () => {
     })
     component.searchInputKeyDown(event)
     expect(component.sendMessage).not.toHaveBeenCalled()
+  })
+
+  it('should append the saved detailed summary without streaming when ready', () => {
+    const documentService = TestBed.inject(DocumentService)
+    const getAiSummarySpy = jest.spyOn(documentService, 'getAiSummary').mockReturnValue(
+      of({
+        analysis_status: 'ready',
+        detailed_summary: 'This is the saved summary.',
+        short_summary: 'Short',
+        generated_at: '2026-01-01T00:00:00Z',
+        stale: false,
+      })
+    )
+    const streamSpy = jest.spyOn(chatService, 'streamChat')
+    component.documentId.set(123)
+
+    component.showSavedSummary()
+
+    expect(getAiSummarySpy).toHaveBeenCalledWith(123)
+    expect(streamSpy).not.toHaveBeenCalled()
+    expect(component.messages()).toHaveLength(1)
+    expect(component.messages()[0]).toEqual(
+      expect.objectContaining({
+        role: 'assistant',
+        content: 'This is the saved summary.',
+      })
+    )
+    expect(component.loading()).toBe(false)
+  })
+
+  it('should append a stale saved summary without streaming', () => {
+    const documentService = TestBed.inject(DocumentService)
+    jest.spyOn(documentService, 'getAiSummary').mockReturnValue(
+      of({
+        analysis_status: 'stale',
+        detailed_summary: 'Outdated but still useful.',
+        short_summary: 'Short',
+        generated_at: '2026-01-01T00:00:00Z',
+        stale: true,
+      })
+    )
+    component.documentId.set(123)
+
+    component.showSavedSummary()
+
+    expect(component.messages()[0].content).toBe('Outdated but still useful.')
+  })
+
+  it('should append an availability message for a pending document instead of an empty summary', () => {
+    const documentService = TestBed.inject(DocumentService)
+    jest.spyOn(documentService, 'getAiSummary').mockReturnValue(
+      of({
+        analysis_status: 'pending',
+        detailed_summary: '',
+        short_summary: '',
+        generated_at: null,
+        stale: false,
+      })
+    )
+    component.documentId.set(123)
+
+    component.showSavedSummary()
+
+    expect(component.messages()).toHaveLength(1)
+    expect(component.messages()[0].content).not.toBe('')
+    expect(component.messages()[0].content.length).toBeGreaterThan(0)
+  })
+
+  it('should not call getAiSummary when there is no documentId', () => {
+    const documentService = TestBed.inject(DocumentService)
+    const getAiSummarySpy = jest.spyOn(documentService, 'getAiSummary')
+    component.documentId.set(undefined)
+
+    component.showSavedSummary()
+
+    expect(getAiSummarySpy).not.toHaveBeenCalled()
   })
 })

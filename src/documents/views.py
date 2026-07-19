@@ -109,12 +109,10 @@ from documents import bulk_edit
 from documents.bulk_download import ArchiveOnlyStrategy
 from documents.bulk_download import OriginalAndArchiveStrategy
 from documents.bulk_download import OriginalsOnlyStrategy
-from documents.caching import get_llm_suggestion_cache
 from documents.caching import get_metadata_cache
 from documents.caching import get_suggestion_cache
 from documents.caching import refresh_metadata_cache
 from documents.caching import refresh_suggestions_cache
-from documents.caching import set_llm_suggestions_cache
 from documents.caching import set_metadata_cache
 from documents.caching import set_suggestions_cache
 from documents.classifier import load_classifier
@@ -239,14 +237,12 @@ from paperless.parsers.registry import get_parser_registry
 from paperless.serialisers import GroupSerializer
 from paperless.serialisers import UserSerializer
 from paperless.views import StandardPagination
-from paperless_ai.ai_classifier import get_ai_document_classification
 from paperless_ai.chat import stream_chat_with_documents
-from paperless_ai.exceptions import LLMTimeoutError
-from paperless_ai.matching import extract_unmatched_names
-from paperless_ai.matching import match_correspondents_by_name
-from paperless_ai.matching import match_document_types_by_name
-from paperless_ai.matching import match_storage_paths_by_name
-from paperless_ai.matching import match_tags_by_name
+from paperless_ai_batch.config import AIBatchConfig
+from paperless_ai_batch.models import DocumentAISnapshot
+from paperless_ai_batch.snapshots import public_status
+from paperless_ai_batch.snapshots import resolve_snapshot
+from paperless_ai_batch.suggestions import resolve_ai_suggestions
 from paperless_mail.models import MailAccount
 from paperless_mail.models import MailRule
 from paperless_mail.oauth import PaperlessMailOAuth2Manager
@@ -1482,103 +1478,63 @@ class DocumentViewSet(
         if not ai_config.ai_enabled:
             return HttpResponseBadRequest("AI is required for this feature")
 
-        output_language = ai_config.llm_output_language
-        if (
-            not output_language
-            and hasattr(request.user, "ui_settings")
-            and isinstance(
-                request.user.ui_settings.settings,
-                dict,
-            )
-        ):
-            output_language = request.user.ui_settings.settings.get("language") or None
-        llm_cache_backend = (
-            f"{ai_config.llm_backend}:{output_language}"
-            if output_language
-            else ai_config.llm_backend
-        )
-
-        cached_llm_suggestions = get_llm_suggestion_cache(
-            doc.pk,
-            backend=llm_cache_backend,
-        )
-
-        if cached_llm_suggestions:
-            refresh_suggestions_cache(doc.pk)
-            return Response(cached_llm_suggestions.suggestions)
-
         try:
-            llm_suggestions = get_ai_document_classification(
-                doc,
-                request.user,
-                output_language,
-            )
-        except ValueError as exc:
-            logger.exception(
-                "Invalid AI configuration while generating suggestions for "
-                "document %s: %s",
-                doc.pk,
-                exc,
-                exc_info=True,
-            )
-            raise ValidationError({"ai": [_("Invalid AI configuration.")]}) from exc
-        except LLMTimeoutError as exc:
-            logger.exception(
-                "AI backend timed out while generating suggestions for document %s: %s",
-                doc.pk,
-                exc,
-                exc_info=True,
-            )
-            return Response(
-                {"ai": [_("AI backend request timed out.")]},
-                status=status.HTTP_503_SERVICE_UNAVAILABLE,
-            )
+            refresh = get_boolean(str(request.query_params.get("refresh", "false")))
+        except ValueError:
+            refresh = False
 
-        matched_tags = match_tags_by_name(
-            llm_suggestions.get("tags", []),
-            request.user,
-        )
-        matched_correspondents = match_correspondents_by_name(
-            llm_suggestions.get("correspondents", []),
-            request.user,
-        )
-        matched_types = match_document_types_by_name(
-            llm_suggestions.get("document_types", []),
-            request.user,
-        )
-        matched_paths = match_storage_paths_by_name(
-            llm_suggestions.get("storage_paths", []),
-            request.user,
-        )
-
-        resp_data = {
-            "title": llm_suggestions.get("title"),
-            "tags": [t.id for t in matched_tags],
-            "suggested_tags": extract_unmatched_names(
-                llm_suggestions.get("tags", []),
-                matched_tags,
-            ),
-            "correspondents": [c.id for c in matched_correspondents],
-            "suggested_correspondents": extract_unmatched_names(
-                llm_suggestions.get("correspondents", []),
-                matched_correspondents,
-            ),
-            "document_types": [d.id for d in matched_types],
-            "suggested_document_types": extract_unmatched_names(
-                llm_suggestions.get("document_types", []),
-                matched_types,
-            ),
-            "storage_paths": [s.id for s in matched_paths],
-            "suggested_storage_paths": extract_unmatched_names(
-                llm_suggestions.get("storage_paths", []),
-                matched_paths,
-            ),
-            "dates": llm_suggestions.get("dates", []),
-        }
-
-        set_llm_suggestions_cache(doc.pk, resp_data, backend=llm_cache_backend)
-
+        resp_data = resolve_ai_suggestions(doc, request.user, refresh=refresh)
         return Response(resp_data)
+
+    @action(
+        methods=["get"],
+        detail=True,
+        filter_backends=[],
+        url_path="ai_summary",
+    )
+    @method_decorator(cache_control(no_cache=True))
+    def ai_summary(self, request, pk=None):
+        doc = get_object_or_404(
+            Document.objects.select_related("owner").prefetch_related("versions"),
+            pk=pk,
+        )
+        if request.user is not None and not has_perms_owner_aware(
+            request.user,
+            "view_document",
+            doc,
+        ):
+            return HttpResponseForbidden("Insufficient permissions")
+
+        config = AIBatchConfig.from_settings()
+        resolution = resolve_snapshot(doc, config)
+        snapshot = resolution.snapshot
+        payload = snapshot.payload if snapshot else None
+        has_summary = (
+            resolution.status
+            in (
+                DocumentAISnapshot.Status.READY,
+                DocumentAISnapshot.Status.STALE,
+            )
+            and payload
+        )
+
+        return Response(
+            {
+                "analysis_status": public_status(resolution),
+                "short_summary": (
+                    payload.get("short_summary", "") if has_summary else ""
+                ),
+                "detailed_summary": (
+                    payload.get("detailed_summary", "") if has_summary else ""
+                ),
+                "generated_at": (
+                    snapshot.completed_at.isoformat()
+                    if snapshot and snapshot.completed_at
+                    else None
+                ),
+                "stale": resolution.status == DocumentAISnapshot.Status.STALE,
+            },
+        )
 
     @action(methods=["get"], detail=True, filter_backends=[])
     @method_decorator(cache_control(no_cache=True))

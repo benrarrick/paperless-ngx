@@ -134,6 +134,7 @@
               [suggestions]="suggestions()"
               [aiEnabled]="aiEnabled"
               (getSuggestions)="getSuggestions()"
+              (refreshSuggestions)="getSuggestions(true)"
               (addTag)="createTag($event)"
               (addDocumentType)="createDocumentType($event)"
               (addCorrespondent)="createCorrespondent($event)">

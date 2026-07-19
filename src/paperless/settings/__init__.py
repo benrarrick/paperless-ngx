@@ -136,6 +136,7 @@ INSTALLED_APPS = [
     "django_extensions",
     "paperless",
     "documents.apps.DocumentsConfig",
+    "paperless_ai_batch.apps.PaperlessAIBatchConfig",
     "paperless_mail.apps.PaperlessMailConfig",
     "django.contrib.admin",
     "rest_framework",
@@ -1221,3 +1222,51 @@ LLM_ALLOW_INTERNAL_ENDPOINTS = get_bool_from_env(
     "PAPERLESS_AI_LLM_ALLOW_INTERNAL_ENDPOINTS",
     "true",
 )
+
+################################################################################
+# AI Batch Settings (Nightly Analysis)                                        #
+################################################################################
+AI_BATCH_STOP_HOUR = get_int_from_env("PAPERLESS_AI_BATCH_STOP_HOUR", 5)
+if not (0 <= AI_BATCH_STOP_HOUR <= 23):
+    raise ImproperlyConfigured("PAPERLESS_AI_BATCH_STOP_HOUR must be between 0 and 23")
+AI_BATCH_STOP_MINUTE = get_int_from_env("PAPERLESS_AI_BATCH_STOP_MINUTE", 10)
+if not (0 <= AI_BATCH_STOP_MINUTE <= 59):
+    raise ImproperlyConfigured(
+        "PAPERLESS_AI_BATCH_STOP_MINUTE must be between 0 and 59",
+    )
+AI_BATCH_MAX_ATTEMPTS = get_int_from_env("PAPERLESS_AI_BATCH_MAX_ATTEMPTS", 3)
+if AI_BATCH_MAX_ATTEMPTS < 1:
+    raise ImproperlyConfigured("PAPERLESS_AI_BATCH_MAX_ATTEMPTS must be >= 1")
+AI_BATCH_LIVE_SUGGESTIONS = get_bool_from_env(
+    "PAPERLESS_AI_BATCH_LIVE_SUGGESTIONS",
+    "NO",
+)
+AI_BATCH_PROMPT_VERSION = get_int_from_env("PAPERLESS_AI_BATCH_PROMPT_VERSION", 1)
+if AI_BATCH_PROMPT_VERSION < 1:
+    raise ImproperlyConfigured("PAPERLESS_AI_BATCH_PROMPT_VERSION must be >= 1")
+AI_BATCH_SCHEMA_VERSION = get_int_from_env("PAPERLESS_AI_BATCH_SCHEMA_VERSION", 1)
+if AI_BATCH_SCHEMA_VERSION < 1:
+    raise ImproperlyConfigured("PAPERLESS_AI_BATCH_SCHEMA_VERSION must be >= 1")
+
+AI_DIRECT_ANALYSIS_CHARS = get_int_from_env(
+    "PAPERLESS_AI_DIRECT_ANALYSIS_CHARS",
+    10000,
+)
+if AI_DIRECT_ANALYSIS_CHARS < 1:
+    raise ImproperlyConfigured("PAPERLESS_AI_DIRECT_ANALYSIS_CHARS must be >= 1")
+AI_CHUNK_CHARS = get_int_from_env("PAPERLESS_AI_CHUNK_CHARS", 7000)
+if AI_CHUNK_CHARS < 1:
+    raise ImproperlyConfigured("PAPERLESS_AI_CHUNK_CHARS must be >= 1")
+AI_CHUNK_OVERLAP_CHARS = get_int_from_env("PAPERLESS_AI_CHUNK_OVERLAP_CHARS", 400)
+if AI_CHUNK_OVERLAP_CHARS < 0:
+    raise ImproperlyConfigured("PAPERLESS_AI_CHUNK_OVERLAP_CHARS must be >= 0")
+if AI_CHUNK_OVERLAP_CHARS >= AI_CHUNK_CHARS:
+    raise ImproperlyConfigured(
+        "PAPERLESS_AI_CHUNK_OVERLAP_CHARS must be less than PAPERLESS_AI_CHUNK_CHARS",
+    )
+AI_MAX_CHUNKS = get_int_from_env("PAPERLESS_AI_MAX_CHUNKS", 20)
+if AI_MAX_CHUNKS < 1:
+    raise ImproperlyConfigured("PAPERLESS_AI_MAX_CHUNKS must be >= 1")
+AI_CHUNKING_VERSION = get_int_from_env("PAPERLESS_AI_CHUNKING_VERSION", 1)
+if AI_CHUNKING_VERSION < 1:
+    raise ImproperlyConfigured("PAPERLESS_AI_CHUNKING_VERSION must be >= 1")

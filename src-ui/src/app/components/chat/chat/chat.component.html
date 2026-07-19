@@ -28,6 +28,12 @@
         <div #scrollAnchor></div>
       </div>
 
+      @if (documentId()) {
+        <div class="mb-2">
+          <button type="button" class="btn btn-sm btn-outline-secondary" (click)="showSavedSummary()" [disabled]="loading()" i18n>Show saved summary</button>
+        </div>
+      }
+
       <form class="chat-input">
         <label class="visually-hidden" for="chatInput" i18n>Message</label>
         <div class="input-group">

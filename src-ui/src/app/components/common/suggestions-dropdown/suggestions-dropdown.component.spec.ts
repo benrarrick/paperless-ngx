@@ -60,4 +60,46 @@ describe('SuggestionsDropdownComponent', () => {
     component.clickSuggest()
     expect(component.dropdown.open).toBeTruthy()
   })
+
+  it('should emit refreshSuggestions when clickGenerateFresh is called', () => {
+    jest.spyOn(component.refreshSuggestions, 'emit')
+    component.clickGenerateFresh()
+    expect(component.refreshSuggestions.emit).toHaveBeenCalled()
+  })
+
+  it('should not emit refreshSuggestions when disabled or loading', () => {
+    jest.spyOn(component.refreshSuggestions, 'emit')
+    fixture.componentRef.setInput('disabled', true)
+    component.clickGenerateFresh()
+    expect(component.refreshSuggestions.emit).not.toHaveBeenCalled()
+  })
+
+  it('should report hasStoredAnalysis and isStale based on analysis_status', () => {
+    fixture.componentRef.setInput('suggestions', { analysis_status: 'ready' })
+    expect(component.hasStoredAnalysis).toBeTruthy()
+    expect(component.isStale).toBeFalsy()
+
+    fixture.componentRef.setInput('suggestions', { analysis_status: 'stale' })
+    expect(component.hasStoredAnalysis).toBeTruthy()
+    expect(component.isStale).toBeTruthy()
+
+    fixture.componentRef.setInput('suggestions', null)
+    expect(component.hasStoredAnalysis).toBeFalsy()
+  })
+
+  it('should only show suggestion metadata for AI results that are ready or stale', () => {
+    fixture.componentRef.setInput('aiEnabled', true)
+
+    fixture.componentRef.setInput('suggestions', { analysis_status: 'pending' })
+    expect(component.showSuggestionMetadata).toBeFalsy()
+
+    fixture.componentRef.setInput('suggestions', { analysis_status: 'ready' })
+    expect(component.showSuggestionMetadata).toBeTruthy()
+
+    fixture.componentRef.setInput('aiEnabled', false)
+    fixture.componentRef.setInput('suggestions', {
+      suggested_tags: ['tag1'],
+    })
+    expect(component.showSuggestionMetadata).toBeTruthy()
+  })
 })
