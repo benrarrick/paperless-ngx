@@ -61,6 +61,29 @@ describe('SuggestionsDropdownComponent', () => {
     expect(component.dropdown.open).toBeTruthy()
   })
 
+  it('should re-check suggestions with the server when reopening an AI-enabled dropdown that already has a result', () => {
+    jest.spyOn(component.getSuggestions, 'emit')
+    fixture.componentRef.setInput('aiEnabled', true)
+    fixture.detectChanges()
+    fixture.componentRef.setInput('suggestions', { analysis_status: 'pending' })
+
+    component.clickSuggest()
+
+    expect(component.getSuggestions.emit).toHaveBeenCalledWith(component)
+    expect(component.dropdown.open).toBeTruthy()
+  })
+
+  it('should not re-check suggestions when reopening a non-AI dropdown that already has a result', () => {
+    jest.spyOn(component.getSuggestions, 'emit')
+    fixture.componentRef.setInput('aiEnabled', false)
+    fixture.componentRef.setInput('suggestions', { suggested_tags: [] })
+    fixture.detectChanges()
+
+    component.clickSuggest()
+
+    expect(component.getSuggestions.emit).not.toHaveBeenCalled()
+  })
+
   it('should emit refreshSuggestions when clickGenerateFresh is called', () => {
     jest.spyOn(component.refreshSuggestions, 'emit')
     component.clickGenerateFresh()

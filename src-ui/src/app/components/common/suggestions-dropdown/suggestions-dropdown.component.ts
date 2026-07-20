@@ -54,7 +54,13 @@ export class SuggestionsDropdownComponent {
     if (!this.suggestions()) {
       this.getSuggestions.emit(this)
     } else {
+      // The AI snapshot's status can change server-side (e.g. overnight)
+      // while this page stays open, so reopening re-checks it rather than
+      // trusting the cached result. Toggle immediately for instant
+      // feedback; the dropdown re-renders live once the fresh result
+      // arrives, since it's bound to the same suggestions() signal.
       this.dropdown?.toggle()
+      this.getSuggestions.emit(this)
     }
   }
 
