@@ -48,6 +48,53 @@ not change how Paperless connects to Ollama/OpenAI-like backends.
 | `PAPERLESS_AI_CHUNKING_VERSION` | `1` | Bump to force all snapshots stale after a chunking-algorithm change. |
 | `PAPERLESS_LLM_INDEX_TASK_CRON` | `30 5 * * *` (moved from `10 2 * * *`) | Native LLM index rebuild now runs after the AI batch's cutoff by default. |
 
+## Operational tuning (production-observed)
+
+The settings below aren't introduced by this fork, but running the nightly
+batch and the native LLM index rebuild against the same local Ollama
+instance surfaces real interaction effects worth tuning for from the start.
+
+- **`PAPERLESS_AI_LLM_REQUEST_TIMEOUT`: use `700`, not the native default of
+  `300`.** This governs both the generation and embedding clients (see
+  `paperless/config.py`). Measured per-call generation time on modest local
+  hardware (CPU/iGPU, small models) was 180–300s even for short documents;
+  a cold model load or a longer document can exceed a 300s budget and the
+  call fails outright. `CELERY_TASK_TIME_LIMIT` (from
+  `PAPERLESS_WORKER_TIMEOUT`, default 1800s, often raised to 3600s for this
+  workload) comfortably accommodates 700s.
+- **If your generation and embedding models are served by the same Ollama
+  instance, set `OLLAMA_MAX_LOADED_MODELS >= 2`** (Ollama server env, not a
+  Paperless setting — e.g. a systemd drop-in or the container's env for
+  `ollama serve`). With the default of `1`, the nightly batch's generation
+  calls evict the embedding model, so the next scheduled
+  `PAPERLESS_LLM_INDEX_TASK_CRON` run pays a full cold-load on top of its
+  own embedding work and risks tripping the request timeout above — this
+  was observed in production as a real `ReadTimeout` failure on the index
+  rebuild task. Confirm both models can be resident at once with
+  `ollama ps` after warming each.
+- **Set a longer `OLLAMA_KEEP_ALIVE`** (server env, e.g. `15m`+) and/or pass
+  an explicit `keep_alive` per client — this fork's embedding client now
+  requests `keep_alive="1h"` (see `paperless_ai/embedding.py`) so it
+  survives idle gaps between the batch's generation-only activity and the
+  next index rebuild, provided `OLLAMA_MAX_LOADED_MODELS` above doesn't
+  force it out anyway.
+- **Optional throughput/memory levers**: `OLLAMA_FLASH_ATTENTION=1` and
+  `OLLAMA_KV_CACHE_TYPE=q8_0` (server env) reduce per-model memory
+  footprint, which makes running multiple resident models more comfortable
+  on constrained hardware. Verify these are actually accepted by your
+  Ollama version and backend (`ollama --version`; check `ollama serve
+  --help` lists both flags) and test before relying on them — GPU/backend
+  support for flash attention varies.
+- **Ollama's automatic prompt-prefix cache reuse is not a config toggle** —
+  it happens for free across sequential requests to the same loaded model
+  as long as the model isn't evicted between calls and the requests share
+  a literal token prefix (which is why prompts in this fork put static
+  instructions before variable document content). In practice, run-to-run
+  variance in *generated* output length dominates wall time far more than
+  cold-vs-warm model state does — don't expect a dramatic, consistent
+  speedup from keep-alive tuning alone; its main value is avoiding the
+  forced-eviction timeout failure mode described above, not raw speed.
+
 ## Backend validation
 
 From the repository root, with `uv` installed:
@@ -168,6 +215,23 @@ Then walk through:
     `Rebuild LLM index` at their configured times
     (`docker compose logs webserver | grep -i beat` or
     `docker compose exec webserver celery -A paperless inspect scheduled`).
+
+## Known pitfall: `select_for_update()` and nullable reverse relations
+
+`paperless_ai_batch/selection.py`'s `claim_next_document` originally locked
+rows with plain `select_for_update(skip_locked=True)` over a queryset
+filtered on `ai_snapshot__isnull=True` (a reverse OneToOne lookup, which
+Django implements as a `LEFT OUTER JOIN`). PostgreSQL rejects `FOR UPDATE`
+on the nullable side of an outer join
+(`psycopg.errors.FeatureNotSupported`), so this crashed
+`run_nightly_ai_batch` immediately on every scheduled run — it never got
+past claiming the first document. SQLite doesn't enforce this restriction,
+so the project's default (SQLite) test suite couldn't catch it; it only
+surfaced against a real Postgres backend. Fixed by scoping the lock to the
+base table: `select_for_update(skip_locked=True, of=("self",))`. If you
+add more locked queries here, watch for the same pattern — any `isnull`
+filter across a relation, combined with `select_for_update()` without
+`of=`, is at risk on Postgres.
 
 ## Rollback
 
