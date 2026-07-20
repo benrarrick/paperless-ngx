@@ -29,7 +29,7 @@ def claim_next_document(config: AIBatchConfig) -> Document | None:
                 ai_snapshot__isnull=True,
             )
             .order_by("id")
-            .select_for_update(skip_locked=True)
+            .select_for_update(skip_locked=True, of=("self",))
             .first()
         )
         if unanalyzed_document is not None:

@@ -144,6 +144,7 @@ def test_get_embedding_model_ollama(mock_ai_config):
             model_name="embeddinggemma",
             base_url="http://test-url",
             ollama_additional_kwargs={"num_ctx": 8192},
+            keep_alive="1h",
         )
         assert model == MockOllamaEmbedding.return_value
 
@@ -162,6 +163,7 @@ def test_get_embedding_model_ollama_prefers_embedding_endpoint(mock_ai_config):
             model_name="embeddinggemma",
             base_url="http://embedding-url",
             ollama_additional_kwargs={"num_ctx": 8192},
+            keep_alive="1h",
         )
         assert model == MockOllamaEmbedding.return_value
 

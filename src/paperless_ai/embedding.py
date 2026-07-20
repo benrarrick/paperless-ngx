@@ -73,6 +73,7 @@ def get_embedding_model(config: AIConfig) -> "BaseEmbedding":
                 model_name=config.llm_embedding_model or "embeddinggemma",
                 base_url=endpoint,
                 ollama_additional_kwargs={"num_ctx": config.llm_context_size},
+                keep_alive="1h",
             )
             embedding._client = Client(
                 host=endpoint,
