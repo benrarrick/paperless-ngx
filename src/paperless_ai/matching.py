@@ -11,6 +11,7 @@ from documents.models import Tag
 from documents.permissions import get_objects_for_user_owner_aware
 
 MATCH_THRESHOLD = 0.8
+MAX_TAXONOMY_NAMES_PER_CATEGORY = 150
 
 logger = logging.getLogger("paperless_ai.matching")
 
@@ -49,6 +50,36 @@ def match_storage_paths_by_name(names: list[str], user: User) -> list[StoragePat
         StoragePath,
     )
     return _match_names_to_queryset(names, queryset, "name")
+
+
+def get_existing_taxonomy_names(
+    user: User | None,
+    *,
+    limit: int = MAX_TAXONOMY_NAMES_PER_CATEGORY,
+) -> dict[str, list[str]]:
+    """
+    Existing tag/correspondent/document-type/storage-path names, for
+    injecting into AI classification prompts so the model prefers reusing
+    them instead of always inventing new ones. `user=None` (the nightly
+    batch and manual snapshot refresh never have a request user) returns all
+    objects unfiltered -- get_objects_for_user_owner_aware(None, ...) raises,
+    since it unconditionally accesses user.is_superuser.
+    """
+
+    def _names(model, perm: str) -> list[str]:
+        queryset = (
+            get_objects_for_user_owner_aware(user, [perm], model)
+            if user
+            else model.objects.all()
+        )
+        return list(queryset.order_by("name").values_list("name", flat=True)[:limit])
+
+    return {
+        "tags": _names(Tag, "view_tag"),
+        "correspondents": _names(Correspondent, "view_correspondent"),
+        "document_types": _names(DocumentType, "view_documenttype"),
+        "storage_paths": _names(StoragePath, "view_storagepath"),
+    }
 
 
 def _normalize(s: str) -> str:

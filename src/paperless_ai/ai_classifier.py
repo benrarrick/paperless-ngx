@@ -11,6 +11,7 @@ from paperless_ai.client import AIClient
 from paperless_ai.db import db_connection_released
 from paperless_ai.indexing import query_similar_documents
 from paperless_ai.indexing import truncate_content
+from paperless_ai.matching import get_existing_taxonomy_names
 
 logger = logging.getLogger("paperless_ai.rag_classifier")
 
@@ -23,9 +24,32 @@ def get_language_name(language_code: str) -> str:
     return language_code
 
 
+def format_existing_taxonomy_section(names: dict[str, list[str]]) -> str:
+    labels = (
+        ("tags", "Existing tags"),
+        ("correspondents", "Existing correspondents"),
+        ("document_types", "Existing document types"),
+        ("storage_paths", "Existing storage paths"),
+    )
+    lines = [
+        f"{label}: {', '.join(names[key])}" for key, label in labels if names.get(key)
+    ]
+    if not lines:
+        return ""
+    return (
+        "Existing values already used in this archive:\n"
+        + "\n".join(lines)
+        + "\n\nReuse an exact existing name above whenever it reasonably fits "
+        "this document. Only introduce a new tag, correspondent, document "
+        "type, or storage path if nothing existing applies, and add at most "
+        "1-2 new ones in total."
+    )
+
+
 def build_prompt_without_rag(
     document: Document,
     config: AIConfig,
+    user: User | None = None,
 ) -> str:
     filename = document.filename or ""
     content = truncate_content(
@@ -33,6 +57,10 @@ def build_prompt_without_rag(
         chunk_size=config.llm_embedding_chunk_size,
         context_size=config.llm_context_size,
     )
+    taxonomy_section = format_existing_taxonomy_section(
+        get_existing_taxonomy_names(user),
+    )
+    taxonomy_block = f"\n\n{taxonomy_section}" if taxonomy_section else ""
 
     return f"""
     You are a document classification and summarization assistant.
@@ -52,6 +80,7 @@ def build_prompt_without_rag(
     - The type or category of the document
     - Suggested folder paths for storing the document
     - Up to 3 relevant dates in YYYY-MM-DD format
+    {taxonomy_block}
 
     Filename:
     {filename}
@@ -66,7 +95,7 @@ def build_prompt_with_rag(
     config: AIConfig,
     user: User | None = None,
 ) -> str:
-    base_prompt = build_prompt_without_rag(document, config)
+    base_prompt = build_prompt_without_rag(document, config, user)
     context = truncate_content(
         get_context_for_document(document, user),
         chunk_size=config.llm_embedding_chunk_size,
@@ -153,7 +182,7 @@ def get_ai_document_classification(
     prompt = (
         build_prompt_with_rag(document, ai_config, user)
         if ai_config.llm_embedding_backend
-        else build_prompt_without_rag(document, ai_config)
+        else build_prompt_without_rag(document, ai_config, user)
     )
 
     client = AIClient()

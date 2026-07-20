@@ -5,11 +5,15 @@ from unittest.mock import patch
 import pytest
 from django.test import override_settings
 
+from documents.models import Correspondent
 from documents.models import Document
+from documents.models import DocumentType
+from documents.models import Tag
 from paperless.config import AIConfig
 from paperless_ai.ai_classifier import build_localization_prompt
 from paperless_ai.ai_classifier import build_prompt_with_rag
 from paperless_ai.ai_classifier import build_prompt_without_rag
+from paperless_ai.ai_classifier import format_existing_taxonomy_section
 from paperless_ai.ai_classifier import get_ai_document_classification
 from paperless_ai.ai_classifier import get_context_for_document
 from paperless_ai.ai_classifier import get_language_name
@@ -234,6 +238,72 @@ def test_prompt_with_without_rag(mock_document):
         )
         assert "Rewrite only these generated fields in German" in prompt
         assert "Do not translate correspondents or dates" in prompt
+
+
+def test_format_existing_taxonomy_section_empty_when_no_names():
+    assert (
+        format_existing_taxonomy_section(
+            {
+                "tags": [],
+                "correspondents": [],
+                "document_types": [],
+                "storage_paths": [],
+            },
+        )
+        == ""
+    )
+
+
+def test_format_existing_taxonomy_section_lists_present_categories_only():
+    section = format_existing_taxonomy_section(
+        {
+            "tags": ["Taxes", "Medical"],
+            "correspondents": [],
+            "document_types": ["Invoice"],
+            "storage_paths": [],
+        },
+    )
+
+    assert "Existing tags: Taxes, Medical" in section
+    assert "Existing document types: Invoice" in section
+    assert "Existing correspondents" not in section
+    assert "Existing storage paths" not in section
+    assert "at most 1-2 new ones in total" in section
+
+
+@pytest.mark.django_db
+@override_settings(
+    LLM_EMBEDDING_BACKEND="huggingface",
+    LLM_BACKEND="ollama",
+    LLM_MODEL="some_model",
+)
+def test_build_prompt_without_rag_includes_existing_taxonomy(mock_document):
+    Tag.objects.create(name="Taxes")
+    Correspondent.objects.create(name="IRS")
+    DocumentType.objects.create(name="Invoice")
+
+    config = AIConfig()
+    prompt = build_prompt_without_rag(mock_document, config)
+
+    assert "Existing tags: Taxes" in prompt
+    assert "Existing correspondents: IRS" in prompt
+    assert "Existing document types: Invoice" in prompt
+    assert "at most 1-2 new ones in total" in prompt
+
+
+@pytest.mark.django_db
+@override_settings(
+    LLM_EMBEDDING_BACKEND="huggingface",
+    LLM_BACKEND="ollama",
+    LLM_MODEL="some_model",
+)
+def test_build_prompt_without_rag_omits_taxonomy_section_when_archive_empty(
+    mock_document,
+):
+    config = AIConfig()
+    prompt = build_prompt_without_rag(mock_document, config)
+
+    assert "Existing values already used in this archive" not in prompt
 
 
 def test_get_language_name_falls_back_to_language_code():

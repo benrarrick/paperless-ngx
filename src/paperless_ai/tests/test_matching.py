@@ -8,6 +8,7 @@ from documents.models import DocumentType
 from documents.models import StoragePath
 from documents.models import Tag
 from paperless_ai.matching import extract_unmatched_names
+from paperless_ai.matching import get_existing_taxonomy_names
 from paperless_ai.matching import match_correspondents_by_name
 from paperless_ai.matching import match_document_types_by_name
 from paperless_ai.matching import match_storage_paths_by_name
@@ -85,6 +86,40 @@ class TestAIMatching(TestCase):
         self.assertEqual(len(result), 2)
         self.assertEqual(result[0].name, "Test Tag 1")
         self.assertEqual(result[1].name, "Test Tag 2")
+
+
+@pytest.mark.django_db
+class TestGetExistingTaxonomyNames:
+    def test_no_user_returns_all_objects_unfiltered(self) -> None:
+        Tag.objects.create(name="Tag A")
+        Tag.objects.create(name="Tag B")
+        Correspondent.objects.create(name="Correspondent A")
+        DocumentType.objects.create(name="Type A")
+
+        names = get_existing_taxonomy_names(None)
+
+        assert names["tags"] == ["Tag A", "Tag B"]
+        assert names["correspondents"] == ["Correspondent A"]
+        assert names["document_types"] == ["Type A"]
+        assert names["storage_paths"] == []
+
+    def test_empty_archive_returns_empty_lists(self) -> None:
+        names = get_existing_taxonomy_names(None)
+
+        assert names == {
+            "tags": [],
+            "correspondents": [],
+            "document_types": [],
+            "storage_paths": [],
+        }
+
+    def test_limit_caps_names_per_category(self) -> None:
+        for i in range(5):
+            Tag.objects.create(name=f"Tag {i}")
+
+        names = get_existing_taxonomy_names(None, limit=2)
+
+        assert len(names["tags"]) == 2
 
 
 @pytest.mark.django_db
