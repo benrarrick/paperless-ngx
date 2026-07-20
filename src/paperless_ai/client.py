@@ -5,6 +5,8 @@ from contextlib import contextmanager
 from typing import TYPE_CHECKING
 
 import httpx
+from django.conf import settings
+from filelock import FileLock
 
 from paperless.models import LLMBackend
 
@@ -119,35 +121,53 @@ class AIClient:
         from llama_index.core.llms import ChatMessage
 
         user_msg = ChatMessage(role="user", content=prompt)
-        if self.settings.llm_backend == LLMBackend.OLLAMA:
-            with self._normalize_timeouts():
-                result = self.llm.chat(
-                    [user_msg],
-                    format=DocumentClassifierSchema.model_json_schema(),
-                    think=False,
+        with self.serialize_llm_access():
+            if self.settings.llm_backend == LLMBackend.OLLAMA:
+                with self._normalize_timeouts():
+                    result = self.llm.chat(
+                        [user_msg],
+                        format=DocumentClassifierSchema.model_json_schema(),
+                        think=False,
+                    )
+                logger.debug("LLM query result: %s", result)
+                parsed = DocumentClassifierSchema(
+                    **json.loads(result.message.content),
                 )
-            logger.debug("LLM query result: %s", result)
-            parsed = DocumentClassifierSchema(**json.loads(result.message.content))
+                return parsed.model_dump()
+
+            from llama_index.core.program.function_program import get_function_tool
+
+            tool = get_function_tool(DocumentClassifierSchema)
+            with self._normalize_timeouts():
+                result = self.llm.chat_with_tools(
+                    tools=[tool],
+                    user_msg=user_msg,
+                    chat_history=[],
+                    allow_parallel_tool_calls=True,
+                    tool_required=True,
+                )
+                tool_calls = self.llm.get_tool_calls_from_response(
+                    result,
+                    error_on_no_tool_call=True,
+                )
+            logger.debug("LLM query result: %s", tool_calls)
+            parsed = DocumentClassifierSchema(**tool_calls[0].tool_kwargs)
             return parsed.model_dump()
 
-        from llama_index.core.program.function_program import get_function_tool
-
-        tool = get_function_tool(DocumentClassifierSchema)
-        with self._normalize_timeouts():
-            result = self.llm.chat_with_tools(
-                tools=[tool],
-                user_msg=user_msg,
-                chat_history=[],
-                allow_parallel_tool_calls=True,
-                tool_required=True,
-            )
-            tool_calls = self.llm.get_tool_calls_from_response(
-                result,
-                error_on_no_tool_call=True,
-            )
-        logger.debug("LLM query result: %s", tool_calls)
-        parsed = DocumentClassifierSchema(**tool_calls[0].tool_kwargs)
-        return parsed.model_dump()
+    @contextmanager
+    def serialize_llm_access(self) -> Iterator[None]:
+        """
+        Holds a cross-process lock around a live Ollama chat completion (or an
+        entire streamed one, if the caller keeps this open for the duration of
+        iteration). See settings.LLM_OLLAMA_QUERY_LOCK: without this, two
+        chat requests in flight at once against a local Ollama backend can
+        return each other's responses. A no-op for OpenAI-like backends.
+        """
+        if self.settings.llm_backend == LLMBackend.OLLAMA:
+            with FileLock(settings.LLM_OLLAMA_QUERY_LOCK):
+                yield
+        else:
+            yield
 
     @contextmanager
     def _normalize_timeouts(self) -> Iterator[None]:

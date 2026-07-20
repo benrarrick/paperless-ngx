@@ -106,6 +106,15 @@ LLM_INDEX_RWLOCK = LLM_INDEX_DIR / "llmindex.rwlock.db"
 # this cycle (it is a maintenance operation; the next run retries).
 LLM_INDEX_COMPACTION_LOCK_TIMEOUT = 30
 
+# Serializes chat-completion calls to a local Ollama backend across processes
+# (the webserver's live/manual AI requests and the celery nightly batch both
+# call into it independently). Ollama does not isolate concurrent chat
+# requests from each other: under concurrent load a request can complete with
+# a different in-flight request's response, silently attaching one
+# document's content to another's AI result. Not used for OpenAI-like
+# backends, which are remote multi-tenant services designed for concurrency.
+LLM_OLLAMA_QUERY_LOCK = DATA_DIR / "llm_ollama_query.lock"
+
 LOGGING_DIR = get_path_from_env("PAPERLESS_LOGGING_DIR", DATA_DIR / "log")
 
 CONSUMPTION_DIR = get_path_from_env(

@@ -6,6 +6,7 @@ from unittest.mock import patch
 import httpx
 import openai
 import pytest
+from django.conf import settings
 from llama_index.core.llms.llm import ToolSelection
 
 from paperless_ai.client import LLM_SYSTEM_PROMPT
@@ -194,3 +195,71 @@ def test_run_llm_query_httpx_timeout_raises_local_error(
 
     with pytest.raises(LLMTimeoutError):
         client.run_llm_query("test_prompt")
+
+
+def test_run_llm_query_ollama_serializes_via_file_lock(mock_ai_config, mock_ollama_llm):
+    """
+    Two concurrent chat completions against a local Ollama backend can
+    return each other's responses, silently attaching one document's
+    content to another's AI result. Ollama calls must be serialized with
+    settings.LLM_OLLAMA_QUERY_LOCK.
+    """
+    mock_ai_config.llm_backend = "ollama"
+    mock_ai_config.llm_model = "test_model"
+    mock_ai_config.llm_endpoint = "http://test-url"
+
+    mock_llm_instance = mock_ollama_llm.return_value
+    mock_llm_instance.chat.return_value = MagicMock()
+    mock_llm_instance.chat.return_value.message.content = json.dumps(
+        {
+            "title": "Test Title",
+            "short_summary": "A short summary.",
+            "detailed_summary": "A detailed summary.",
+            "tags": [],
+            "correspondents": [],
+            "document_types": [],
+            "storage_paths": [],
+            "dates": [],
+        },
+    )
+
+    with patch("paperless_ai.client.FileLock") as mock_file_lock:
+        client = AIClient()
+        client.run_llm_query("test_prompt")
+
+    mock_file_lock.assert_called_once_with(settings.LLM_OLLAMA_QUERY_LOCK)
+    mock_file_lock.return_value.__enter__.assert_called_once()
+    mock_file_lock.return_value.__exit__.assert_called_once()
+
+
+def test_run_llm_query_openai_does_not_use_file_lock(mock_ai_config, mock_openai_llm):
+    """OpenAI-like backends are remote multi-tenant services designed for
+    concurrent requests, so they are not subject to the Ollama lock."""
+    mock_ai_config.llm_backend = "openai-like"
+    mock_ai_config.llm_model = "test_model"
+    mock_ai_config.llm_api_key = "test_api_key"
+    mock_ai_config.llm_endpoint = "http://test-url"
+
+    mock_llm_instance = mock_openai_llm.return_value
+    tool_selection = ToolSelection(
+        tool_id="call_test",
+        tool_name="DocumentClassifierSchema",
+        tool_kwargs={
+            "title": "Test Title",
+            "short_summary": "A short summary.",
+            "detailed_summary": "A detailed summary.",
+            "tags": [],
+            "correspondents": [],
+            "document_types": [],
+            "storage_paths": [],
+            "dates": [],
+        },
+    )
+    mock_llm_instance.chat_with_tools.return_value = MagicMock()
+    mock_llm_instance.get_tool_calls_from_response.return_value = [tool_selection]
+
+    with patch("paperless_ai.client.FileLock") as mock_file_lock:
+        client = AIClient()
+        client.run_llm_query("test_prompt")
+
+    mock_file_lock.assert_not_called()

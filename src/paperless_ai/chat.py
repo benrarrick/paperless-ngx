@@ -145,8 +145,11 @@ def _stream_chat_with_documents(query_str: str, documents: list[Document]):
         logger.debug("Document chat query: %s", query_str)
         # Release the pooled DB connection for the slow streaming LLM response
         # so it is not pinned for the whole stream; see paperless_ai.db and
-        # #12976.
-        with db_connection_released():
+        # #12976. Also serialize against any other Ollama chat completion
+        # (e.g. a concurrent AI analysis snapshot run) for the whole stream,
+        # since generation happens lazily as response_gen is consumed -- see
+        # AIClient.serialize_llm_access.
+        with db_connection_released(), client.serialize_llm_access():
             response_stream = query_engine.query(query_str)
             for chunk in response_stream.response_gen:
                 yield chunk
