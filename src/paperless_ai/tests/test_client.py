@@ -50,6 +50,7 @@ def test_get_llm_ollama(mock_ai_config, mock_ollama_llm):
         context_window=8192,
         request_timeout=120,
         system_prompt=LLM_SYSTEM_PROMPT,
+        thinking=False,
         client=ANY,
         async_client=ANY,
     )

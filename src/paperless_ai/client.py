@@ -69,6 +69,16 @@ class AIClient:
                 context_window=self.settings.llm_context_size,
                 request_timeout=self.settings.llm_request_timeout,
                 system_prompt=LLM_SYSTEM_PROMPT,
+                # Disable model "thinking" at construction, not only via the
+                # per-call think=False kwarg. Ollama.chat() computes
+                # `think = kwargs.pop("think", None) or self.thinking`, so a
+                # call-site think=False collapses to None (False or None) and is
+                # then stripped by the ollama client's exclude_none serialization
+                # -- leaving reasoning models like qwen3 in their thinking-ON
+                # default, which adds a multi-thousand-token reasoning trace to
+                # every structured-output call (~8x slower). thinking=False here
+                # makes the fallback resolve to False so it actually reaches Ollama.
+                thinking=False,
                 client=Client(
                     host=endpoint,
                     timeout=self.settings.llm_request_timeout,
