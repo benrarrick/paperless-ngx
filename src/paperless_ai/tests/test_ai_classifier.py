@@ -17,6 +17,7 @@ from paperless_ai.ai_classifier import format_existing_taxonomy_section
 from paperless_ai.ai_classifier import get_ai_document_classification
 from paperless_ai.ai_classifier import get_context_for_document
 from paperless_ai.ai_classifier import get_language_name
+from paperless_ai.ai_classifier import parse_ai_response
 
 
 @pytest.fixture
@@ -304,6 +305,42 @@ def test_build_prompt_without_rag_omits_taxonomy_section_when_archive_empty(
     prompt = build_prompt_without_rag(mock_document, config)
 
     assert "Existing values already used in this archive" not in prompt
+
+
+def test_parse_ai_response_sanitizes_dates_empties_and_whitespace():
+    cleaned = parse_ai_response(
+        {
+            "title": "  Renewal Notice  ",
+            "short_summary": "s",
+            "detailed_summary": "d",
+            "tags": ["Financial", "", "   ", "Vehicle"],
+            "correspondents": [""],
+            "document_types": ["Policy"],
+            "storage_paths": [],
+            "dates": [
+                "2025-01-10",
+                "— Assuming a recent issuance date.",
+                "not-a-date",
+                "2025/02/03",
+            ],
+        },
+    )
+
+    assert cleaned["title"] == "Renewal Notice"
+    # Empty / whitespace-only list entries are dropped.
+    assert cleaned["tags"] == ["Financial", "Vehicle"]
+    assert cleaned["correspondents"] == []
+    # Only bare YYYY-MM-DD dates survive; prose, placeholders, and other
+    # formats are discarded so they never reach matching or the snapshot.
+    assert cleaned["dates"] == ["2025-01-10"]
+
+
+def test_parse_ai_response_tolerates_missing_and_non_list_fields():
+    cleaned = parse_ai_response({"title": None, "tags": "Financial", "dates": None})
+
+    assert cleaned["title"] == ""
+    assert cleaned["tags"] == []
+    assert cleaned["dates"] == []
 
 
 def test_get_language_name_falls_back_to_language_code():
