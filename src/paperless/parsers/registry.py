@@ -122,6 +122,34 @@ def init_builtin_parsers() -> None:
             _registry = r
 
 
+def register_builtin_parser(parser_class: type[ParserProtocol]) -> None:
+    """Register an additional builtin parser without entrypoint discovery.
+
+    Intended for forks/downstream apps that ship their own builtin-style
+    parser (e.g. via a Django AppConfig.ready() hook) and want it registered
+    in every process, including Celery workers, without forcing the
+    entrypoint discovery that a full get_parser_registry() call would
+    trigger.
+
+    Safe to call from AppConfig.ready(); init_builtin_parsers() is
+    idempotent, so this can run alongside worker_process_init in either
+    order.
+
+    Parameters
+    ----------
+    parser_class:
+        The parser class to register as an additional builtin.
+
+    Returns
+    -------
+    None
+    """
+    init_builtin_parsers()
+    with _lock:
+        assert _registry is not None
+        _registry.register_builtin(parser_class)
+
+
 def reset_parser_registry() -> None:
     """Reset the module-level registry state to its initial values.
 

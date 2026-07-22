@@ -263,6 +263,20 @@ class RasterisedDocumentParser:
 
         return post_process_text(extract_pdf_text(Path(pdf_file), log=self.log))
 
+    def _has_reliable_text_layer(
+        self,
+        document_path: Path,
+        text_original: str | None,
+    ) -> bool:
+        """
+        Determine whether `document_path` already has a usable text layer.
+        Subclasses may override this to add stronger verification before
+        trusting an existing text layer (e.g. sampling-based checks).
+        """
+        return is_tagged_pdf(document_path, log=self.log) or (
+            text_original is not None and len(text_original) > PDF_TEXT_MIN_LENGTH
+        )
+
     def construct_ocrmypdf_parameters(
         self,
         input_file: Path,
@@ -510,9 +524,7 @@ class RasterisedDocumentParser:
 
         if mime_type == "application/pdf":
             text_original = self.extract_text(None, document_path)
-            original_has_text = is_tagged_pdf(document_path, log=self.log) or (
-                text_original is not None and len(text_original) > PDF_TEXT_MIN_LENGTH
-            )
+            original_has_text = self._has_reliable_text_layer(document_path, text_original)
         else:
             text_original = None
             original_has_text = False

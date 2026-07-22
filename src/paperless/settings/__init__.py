@@ -146,6 +146,7 @@ INSTALLED_APPS = [
     "paperless",
     "documents.apps.DocumentsConfig",
     "paperless_ai_batch.apps.PaperlessAIBatchConfig",
+    "paperless_ocr_sampling.apps.PaperlessOcrSamplingConfig",
     "paperless_mail.apps.PaperlessMailConfig",
     "django.contrib.admin",
     "rest_framework",
