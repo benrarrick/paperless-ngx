@@ -42,11 +42,13 @@ class AIClient:
     A client for interacting with an LLM backend.
     """
 
-    def __init__(self) -> None:
+    def __init__(self, model_override: str | None = None) -> None:
         self.settings = AIConfig()
+        self.model_override = model_override
         self.llm = self.get_llm()
 
     def get_llm(self) -> "Ollama | OpenAILike":
+        model = self.model_override or self.settings.llm_model
         if self.settings.llm_backend == LLMBackend.OLLAMA:
             from llama_index.llms.ollama import Ollama
             from ollama import AsyncClient
@@ -64,7 +66,7 @@ class AIClient:
                 allow_internal=self.settings.llm_allow_internal_endpoints,
             )
             return Ollama(
-                model=self.settings.llm_model or "llama3.1",
+                model=model or "llama3.1",
                 base_url=endpoint,
                 context_window=self.settings.llm_context_size,
                 request_timeout=self.settings.llm_request_timeout,
@@ -108,7 +110,7 @@ class AIClient:
                     timeout=self.settings.llm_request_timeout,
                 )
             return OpenAILike(
-                model=self.settings.llm_model or "gpt-3.5-turbo",
+                model=model or "gpt-3.5-turbo",
                 api_base=endpoint,
                 api_key=self.settings.llm_api_key,
                 timeout=self.settings.llm_request_timeout,

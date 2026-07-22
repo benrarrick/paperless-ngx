@@ -121,7 +121,7 @@ def _stream_chat_with_documents(query_str: str, documents: list[Document]):
             yield CHAT_NO_CONTENT_MESSAGE
             return
 
-        client = AIClient()
+        client = AIClient(model_override=config.llm_chat_model)
 
         references = _get_document_references(documents, top_nodes)
 

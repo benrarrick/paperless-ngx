@@ -204,6 +204,60 @@ def test_stream_chat_no_matching_nodes() -> None:
         assert output == ["Sorry, I couldn't find any content to answer your question."]
 
 
+@pytest.mark.django_db
+def test_stream_chat_uses_chat_model_override(
+    mock_document,
+    patch_embed_nodes,
+) -> None:
+    with (
+        patch("paperless_ai.chat.AIConfig") as mock_config_cls,
+        patch("paperless_ai.chat.AIClient") as mock_client_cls,
+        patch("paperless_ai.chat.load_or_build_index") as mock_load_index,
+        patch(
+            "llama_index.core.query_engine.RetrieverQueryEngine.from_args",
+        ) as mock_query_engine_cls,
+    ):
+        mock_config = MagicMock()
+        mock_config.llm_chat_model = "paperless-granite4-7b"
+        mock_config_cls.return_value = mock_config
+
+        mock_client = MagicMock()
+        mock_client_cls.return_value = mock_client
+        mock_client.llm = MagicMock()
+
+        mock_node = TextNode(
+            text="This is node content.",
+            metadata={"document_id": str(mock_document.pk), "title": "Test Document"},
+        )
+        mock_index = MagicMock()
+        mock_index.vector_store.get_nodes.return_value = [mock_node]
+        mock_load_index.return_value = mock_index
+
+        mock_retriever_instance = MagicMock()
+        mock_retriever_instance.retrieve.return_value = [
+            MagicMock(
+                metadata={
+                    "document_id": str(mock_document.pk),
+                    "title": "Test Document",
+                },
+            ),
+        ]
+
+        mock_response_stream = MagicMock()
+        mock_response_stream.response_gen = iter(["chunk1"])
+        mock_query_engine = MagicMock()
+        mock_query_engine_cls.return_value = mock_query_engine
+        mock_query_engine.query.return_value = mock_response_stream
+
+        with patch(
+            "llama_index.core.retrievers.VectorIndexRetriever",
+            return_value=mock_retriever_instance,
+        ):
+            list(stream_chat_with_documents("What is this?", [mock_document]))
+
+        mock_client_cls.assert_called_once_with(model_override="paperless-granite4-7b")
+
+
 def test_stream_chat_unexpected_failure_returns_generic_error(caplog) -> None:
     with (
         patch("paperless_ai.chat.AIConfig"),

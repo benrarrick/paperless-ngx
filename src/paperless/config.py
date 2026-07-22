@@ -200,6 +200,7 @@ class AIConfig(BaseConfig):
     llm_request_timeout: int = dataclasses.field(init=False)
     llm_backend: str = dataclasses.field(init=False)
     llm_model: str = dataclasses.field(init=False)
+    llm_chat_model: str = dataclasses.field(init=False)
     llm_api_key: str = dataclasses.field(init=False)
     llm_endpoint: str = dataclasses.field(init=False)
     llm_output_language: str = dataclasses.field(init=False)
@@ -227,6 +228,9 @@ class AIConfig(BaseConfig):
         )
         self.llm_backend = app_config.llm_backend or settings.LLM_BACKEND
         self.llm_model = app_config.llm_model or settings.LLM_MODEL
+        # No dedicated DB-config override for this one -- env-only, falls back
+        # to the classification model when unset.
+        self.llm_chat_model = settings.LLM_CHAT_MODEL or self.llm_model
         self.llm_api_key = app_config.llm_api_key or settings.LLM_API_KEY
         self.llm_endpoint = app_config.llm_endpoint or settings.LLM_ENDPOINT
         self.llm_output_language = (

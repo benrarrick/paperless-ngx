@@ -1224,6 +1224,9 @@ LLM_BACKEND = get_choice_from_env(
     {"ollama", "openai-like"},
 )
 LLM_MODEL = os.getenv("PAPERLESS_AI_LLM_MODEL")
+# Optional override for the interactive document-chat model, distinct from the
+# model used for nightly AI classification. Falls back to LLM_MODEL when unset.
+LLM_CHAT_MODEL = os.getenv("PAPERLESS_AI_LLM_CHAT_MODEL")
 LLM_API_KEY = os.getenv("PAPERLESS_AI_LLM_API_KEY")
 LLM_ENDPOINT = os.getenv("PAPERLESS_AI_LLM_ENDPOINT")
 LLM_OUTPUT_LANGUAGE = os.getenv("PAPERLESS_AI_LLM_OUTPUT_LANGUAGE")

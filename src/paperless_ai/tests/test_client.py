@@ -79,6 +79,26 @@ def test_get_llm_openai(mock_ai_config, mock_openai_llm):
     assert client.llm == mock_openai_llm.return_value
 
 
+def test_get_llm_ollama_model_override(mock_ai_config, mock_ollama_llm):
+    mock_ai_config.llm_backend = "ollama"
+    mock_ai_config.llm_model = "test_model"
+    mock_ai_config.llm_endpoint = "http://test-url"
+
+    client = AIClient(model_override="override_model")
+
+    mock_ollama_llm.assert_called_once_with(
+        model="override_model",
+        base_url="http://test-url",
+        context_window=8192,
+        request_timeout=120,
+        system_prompt=LLM_SYSTEM_PROMPT,
+        thinking=False,
+        client=ANY,
+        async_client=ANY,
+    )
+    assert client.llm == mock_ollama_llm.return_value
+
+
 def test_get_llm_openai_blocks_internal_endpoint_when_disallowed(mock_ai_config):
     mock_ai_config.llm_backend = "openai-like"
     mock_ai_config.llm_model = "test_model"
